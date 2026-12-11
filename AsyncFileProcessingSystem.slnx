@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="FileProcessing.Client/FileProcessing.Client.csproj" />
+  <Project Path="FileProcessing.Contracts/FileProcessing.Contracts.csproj" />
+  <Project Path="FileProcessing.FileApi/FileProcessing.FileApi.csproj" />
+  <Project Path="FileProcessing.ProcessingWorker/FileProcessing.ProcessingWorker.csproj" />
+</Solution>
