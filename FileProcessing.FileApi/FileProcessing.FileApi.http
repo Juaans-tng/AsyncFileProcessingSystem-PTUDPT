@@ -1,0 +1,18 @@
+@FileApi_HostAddress = http://localhost:5000
+
+### Kiểm tra trạng thái hoạt động của dịch vụ
+GET {{FileApi_HostAddress}}/health
+Accept: application/json
+
+### Lấy danh sách toàn bộ Job
+GET {{FileApi_HostAddress}}/jobs
+Accept: application/json
+
+### Tạo Job nén Zip (thay FileId bằng ID thực tế từ POST /files)
+POST {{FileApi_HostAddress}}/jobs
+Content-Type: application/json
+
+{
+  "fileId": "00000000-0000-0000-0000-000000000000",
+  "operationType": "CompressZip"
+}
