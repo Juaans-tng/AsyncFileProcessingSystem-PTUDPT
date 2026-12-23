@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ thống xử lý tệp bất đồng bộ — Đề tài 05</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 antialiased">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center font-semibold text-sm shrink-0">
+          FP
+        </div>
+        <div>
+          <h1 class="text-lg font-semibold text-slate-900 leading-tight">
+            Hệ thống xử lý tệp bất đồng bộ
+          </h1>
+          <p class="text-xs text-slate-500">
+            Đề tài 05 &bull; .NET 10 Minimal API &bull; RabbitMQ &bull; PostgreSQL &bull; Worker Service
+          </p>
+        </div>
+      </div>
+
+      <!-- API Endpoint & Health Indicator -->
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="apiStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+          <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="apiStatusText">Đang kiểm tra API...</span>
+        </span>
+
+        <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+          <label for="apiBaseUrlInput" class="text-xs text-slate-500 font-medium">API:</label>
+          <input
+            id="apiBaseUrlInput"
+            type="text"
+            class="bg-transparent text-xs text-slate-700 font-mono w-44 focus:outline-none"
+            title="Địa chỉ FileProcessing.FileApi"
+          />
+          <button
+            id="saveApiUrlBtn"
+            type="button"
+            class="text-xs font-medium text-slate-700 hover:text-slate-900 px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 transition"
+          >
+            Lưu
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Summary Counters -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white border border-slate-200 rounded-lg px-4 py-3">
+        <p class="text-xs font-medium text-slate-500">Tổng số Job</p>
+        <p id="statTotal" class="text-xl font-semibold text-slate-900 mt-0.5">0</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-lg px-4 py-3">
+        <p class="text-xs font-medium text-amber-700">Đang chờ / Đang xử lý</p>
+        <p id="statActive" class="text-xl font-semibold text-amber-700 mt-0.5">0</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-lg px-4 py-3">
+        <p class="text-xs font-medium text-emerald-700">Hoàn thành (Completed)</p>
+        <p id="statCompleted" class="text-xl font-semibold text-emerald-700 mt-0.5">0</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-lg px-4 py-3">
+        <p class="text-xs font-medium text-rose-700">Thất bại (Failed)</p>
+        <p id="statFailed" class="text-xl font-semibold text-rose-700 mt-0.5">0</p>
+      </div>
+    </section>
+
+    <!-- 2-Column Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- COLUMN 1: Upload File & Submit Processing Job -->
+      <section class="lg:col-span-4 bg-white border border-slate-200 rounded-xl shadow-sm p-5 space-y-5">
+        <div class="border-b border-slate-100 pb-3">
+          <h2 class="text-base font-semibold text-slate-900">1. Gửi tệp &amp; Tạo yêu cầu xử lý</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Tải tệp lên <code class="text-slate-700">FileApi</code> và đẩy tác vụ xử lý bất đồng bộ qua <code class="text-slate-700">RabbitMQ</code>.
+          </p>
+        </div>
+
+        <form id="uploadJobForm" class="space-y-4">
+          <!-- File Dropzone / Picker -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
+              Chọn tệp từ máy tính
+            </label>
+            <div
+              id="dropZone"
+              class="border-2 border-dashed border-slate-300 hover:border-slate-400 rounded-lg p-4 text-center cursor-pointer transition bg-slate-50/60"
+            >
+              <input id="fileInput" type="file" class="hidden" />
+              <div id="emptyFilePrompt" class="space-y-1">
+                <svg class="w-8 h-8 mx-auto text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.41-8.775 5.25 5.25 0 0 1 10.233-2.33 3 3 0 0 1 3.758 3.848A3.752 3.752 0 0 1 18 19.5H6.75Z" />
+                </svg>
+                <p class="text-sm font-medium text-slate-700">Nhấn để chọn tệp hoặc kéo thả vào đây</p>
+                <p class="text-xs text-slate-500">Hỗ trợ mọi tệp để nén ZIP; tệp ảnh (.png, .jpg, .webp...) hoặc .txt/.md cho Thumbnail</p>
+              </div>
+
+              <!-- Selected File Info -->
+              <div id="selectedFileBox" class="hidden text-left bg-white border border-slate-200 rounded-lg p-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <p id="selectedFileName" class="text-sm font-medium text-slate-900 truncate"></p>
+                    <p id="selectedFileMeta" class="text-xs text-slate-500 mt-0.5"></p>
+                  </div>
+                  <button
+                    id="clearFileBtn"
+                    type="button"
+                    class="text-xs text-slate-500 hover:text-rose-600 px-2 py-1 rounded-lg border border-slate-200 hover:border-rose-200 transition shrink-0"
+                  >
+                    Đổi tệp
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Operation Type Selection -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
+              Chọn loại xử lý
+            </label>
+            <div class="space-y-2">
+              <label class="flex items-start gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-slate-900 has-[:checked]:bg-slate-50">
+                <input
+                  type="radio"
+                  name="operationType"
+                  value="CompressZip"
+                  checked
+                  class="mt-0.5 accent-slate-900"
+                />
+                <div>
+                  <span class="block text-sm font-medium text-slate-900">Nén tệp (.ZIP)</span>
+                  <span class="block text-xs text-slate-500">Đóng gói và nén tệp gốc thành định dạng chuẩn .zip</span>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-slate-900 has-[:checked]:bg-slate-50">
+                <input
+                  type="radio"
+                  name="operationType"
+                  value="CreateThumbnail"
+                  class="mt-0.5 accent-slate-900"
+                />
+                <div>
+                  <span class="block text-sm font-medium text-slate-900">Tạo ảnh thu nhỏ (Thumbnail 200x200)</span>
+                  <span class="block text-xs text-slate-500">Resize ảnh về 200&times;200 px (hoặc tóm tắt chữ hoa cho .txt/.md)</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Submit Button -->
+          <button
+            id="submitBtn"
+            type="submit"
+            class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white text-sm font-medium transition shadow-sm"
+          >
+            <svg id="submitSpinner" class="hidden animate-spin w-4 h-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            <span id="submitBtnText">Gửi &amp; Bắt đầu xử lý</span>
+          </button>
+        </form>
+
+        <!-- Submission Status Alert -->
+        <div id="submitAlert" class="hidden rounded-lg border p-3.5 text-xs space-y-1.5"></div>
+      </section>
+
+      <!-- COLUMN 2: Real-time Job List & Download Results -->
+      <section class="lg:col-span-8 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">2. Theo dõi danh sách Job &amp; Tải kết quả</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Tự động cập nhật mỗi 2 giây từ <code class="text-slate-700">GET /jobs</code> &bull;
+              Cập nhật lúc: <span id="lastRefreshTime" class="font-medium text-slate-700">--:--:--</span>
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer select-none">
+              <input id="autoPollToggle" type="checkbox" checked class="accent-slate-900 rounded" />
+              <span>Auto-polling (2s)</span>
+            </label>
+
+            <button
+              id="refreshNowBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition"
+            >
+              <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182" />
+              </svg>
+              Làm mới
+            </button>
+          </div>
+        </div>
+
+        <!-- Polling Error Banner (if FileApi unreachable) -->
+        <div id="pollErrorBanner" class="hidden bg-rose-50 border-b border-rose-200 px-5 py-2.5 text-xs text-rose-700"></div>
+
+        <!-- Jobs Table -->
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead class="bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+              <tr>
+                <th class="px-4 py-3">Tệp gốc &amp; Mã Job</th>
+                <th class="px-4 py-3">Loại xử lý</th>
+                <th class="px-4 py-3">Trạng thái</th>
+                <th class="px-4 py-3">Thời gian &amp; Thông báo kết quả</th>
+                <th class="px-4 py-3 text-right">Kết quả</th>
+              </tr>
+            </thead>
+            <tbody id="jobsTableBody" class="divide-y divide-slate-100 bg-white">
+              <tr>
+                <td colspan="5" class="px-4 py-10 text-center text-sm text-slate-500">
+                  Đang tải danh sách Job...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
