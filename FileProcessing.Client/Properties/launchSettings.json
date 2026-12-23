@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "FileProcessing.Client": {
+      "commandName": "Project"
+    },
+    "Container (Dockerfile)": {
+      "commandName": "Docker"
+    }
+  }
+}
