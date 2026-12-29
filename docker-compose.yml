@@ -1,0 +1,120 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: asyncfile-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: file_processing_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - async_file_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d file_processing_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: asyncfile-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - async_file_net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  file-api:
+    build:
+      context: .
+      dockerfile: FileProcessing.FileApi/Dockerfile
+    container_name: asyncfile-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "5001:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=file_processing_db;Username=postgres;Password=postgres"
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__Port: "5672"
+      RabbitMQ__UserName: guest
+      RabbitMQ__Password: guest
+      RabbitMQ__VirtualHost: "/"
+      RabbitMQ__QueueName: file-processing-jobs
+      StorageBasePath: /app/storage
+    volumes:
+      - shared_storage:/app/storage
+    networks:
+      - async_file_net
+
+  processing-worker:
+    build:
+      context: .
+      dockerfile: FileProcessing.ProcessingWorker/Dockerfile
+    container_name: asyncfile-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=file_processing_db;Username=postgres;Password=postgres"
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__Port: "5672"
+      RabbitMQ__UserName: guest
+      RabbitMQ__Password: guest
+      RabbitMQ__VirtualHost: "/"
+      RabbitMQ__QueueName: file-processing-jobs
+      StorageBasePath: /app/storage
+      Processing__EnableTextSummaryFallback: "true"
+    volumes:
+      - shared_storage:/app/storage
+    networks:
+      - async_file_net
+
+  web-frontend:
+    build:
+      context: ./FileProcessing.WebFrontend
+      dockerfile: Dockerfile
+    container_name: asyncfile-web
+    restart: unless-stopped
+    depends_on:
+      - file-api
+    ports:
+      - "3000:80"
+    networks:
+      - async_file_net
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  shared_storage:
+
+networks:
+  async_file_net:
+    driver: bridge
