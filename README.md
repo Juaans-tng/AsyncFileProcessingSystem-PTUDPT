@@ -3,6 +3,11 @@
 **Đề tài 05 — Học phần Phát triển ứng dụng phân tán**  
 Nền tảng: **.NET 10 (C#)**, **ASP.NET Core Minimal API**, **Worker Service**, **PostgreSQL 17**, **RabbitMQ**, **Web Frontend (Tailwind CSS + Vanilla JS + Nginx)**, **Docker Compose**.
 
+**Sinh viên**
+
+- Họ và tên Trần Tuấn Anh
+- Mã sinh viên `dtc245310224`
+
 ---
 
 ## 1. Kiến trúc hệ thống
